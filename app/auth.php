@@ -76,12 +76,22 @@ function require_login(bool $isApi = false): array {
 }
 
 function attempt_login(string $username, string $password): bool {
+    $ip = substr((string)($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45);
+    $pdo = db();
+    $pdo->prepare('DELETE FROM login_attempts WHERE created_at < (NOW() - INTERVAL 1 DAY)')->execute();
+    $cnt = $pdo->prepare('SELECT COUNT(*) FROM login_attempts WHERE ip = ? AND created_at > (NOW() - INTERVAL 15 MINUTE)');
+    $cnt->execute([$ip]);
+    if ((int)$cnt->fetchColumn() >= 5) {
+        return false; // bloqueado: muitas tentativas
+    }
     $stmt = db()->prepare('SELECT id, password_hash FROM users WHERE username = ? LIMIT 1');
     $stmt->execute([trim($username)]);
     $user = $stmt->fetch();
     if (!$user || !password_verify($password, $user['password_hash'])) {
+        $pdo->prepare('INSERT INTO login_attempts (ip) VALUES (?)')->execute([$ip]);
         return false;
     }
+    $pdo->prepare('DELETE FROM login_attempts WHERE ip = ?')->execute([$ip]);
     start_holocron_session();
     session_regenerate_id(true);
     $_SESSION['user_id'] = (int)$user['id'];
