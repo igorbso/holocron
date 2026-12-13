@@ -1,0 +1,4 @@
+.env
+storage/uploads/*
+!storage/uploads/.gitkeep
+*.log
